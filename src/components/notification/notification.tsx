@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
-import { api } from "../../api";
-import axios from "axios";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  DocumentData,
+  getDocs,
+  limit,
+  query,
+  QueryDocumentSnapshot,
+  startAfter,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import toast from "react-hot-toast";
 import {
   Button,
@@ -26,39 +37,61 @@ interface IGetallPosts {
 }
 export const Notification = () => {
   const [allPosts, setallPosts] = useState<IGetallPosts[]>([]);
+  const PAGE_SIZE = 10;
+  const [lastDoc, setLastDoc] =
+    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
-  const getPostsApi = async () => {
+  const getPostsApi = async (isNextPage = false) => {
+    if (isNextPage) {
+      setLoadingMore(true);
+    }
     try {
-      const response = await api.get("/contact/messages");
-      setallPosts(response.data.data);
+      const q =
+        isNextPage && lastDoc
+          ? query(
+              collection(db, "contacts"),
+              startAfter(lastDoc),
+              limit(PAGE_SIZE),
+            )
+          : query(collection(db, "contacts"), limit(PAGE_SIZE));
+      const snapshot = await getDocs(q);
+      const docs = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as IGetallPosts[];
+      setallPosts((prev) => (isNextPage ? [...prev, ...docs] : docs));
+      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+      setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message);
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Firestore Error:", error);
+      toast.error("Xabarlarni yuklashda xatolik yuz berdi");
+    } finally {
+      setLoadingMore(false);
     }
   };
 
   useEffect(() => {
-    getPostsApi();
+    getPostsApi(false);
   }, []);
+
+  const observerRef = useInfiniteScroll({
+    hasMore,
+    loading: loadingMore,
+    onLoadMore: () => getPostsApi(true),
+  });
 
   const [clickRemove, setClickRemove] = useState<boolean>(false);
   const handleActionClickRemove = async (id: string) => {
     setClickRemove(true);
     try {
-      const response = await api.delete(`/contact/${id}`);
-      if (response.status) {
-        toast.success("Muvaffaiyatli o'chirildi");
-        getPostsApi();
-      }
+      await deleteDoc(doc(db, "contacts", id));
+      toast.success("Muvaffaiyatli o'chirildi");
+      getPostsApi();
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message);
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Firestore Error:", error);
+      toast.error("O'chirishda xatolik yuz berdi");
     } finally {
       setClickRemove(false);
     }
@@ -123,6 +156,9 @@ export const Notification = () => {
             ))}
           </TableBody>
         </Table>
+        <div ref={observerRef} className="flex justify-center py-4 h-10">
+          {loadingMore && <Spinner size="sm" />}
+        </div>
       </div>
     </div>
   );

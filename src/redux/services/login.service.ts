@@ -1,17 +1,14 @@
-import { api } from "../../api";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../../firebase";
 
-class LoginServices {
-  async login(phone: string, password: string) {
-    try {
-      const response = await api.post("/auth/login", {
-        phone,
-        password,
-      });
-      return response?.data;
-    } catch (error) {
-      return error;
-    }
-  }
-}
-
-export const loginService = new LoginServices();
+export const loginService = async (data: {
+  email: string;
+  password: string;
+}) => {
+  const userCredential = await signInWithEmailAndPassword(
+    auth,
+    data.email,
+    data.password,
+  );
+  return { user: userCredential.user };
+};

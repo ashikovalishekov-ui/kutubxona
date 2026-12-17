@@ -1,8 +1,9 @@
 import { Button, Input } from "@nextui-org/react";
-import axios from "axios";
+import { addDoc, collection } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
 import toast, { Toaster } from "react-hot-toast";
 
 interface FormData {
@@ -26,18 +27,19 @@ export const CreateBibliograph = () => {
   const [selectedImages, setSelectedImages] = useState<File | null>(null);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    const formData = new FormData();
-    if (data.file && selectedImages) {
-      formData.append("file", selectedImages);
-    }
-    formData.append("title", data.title);
-    formData.append("link", data.link);
     try {
-      await api.post("/bibliography/add", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      let fileUrl: string | null = null;
+      if (selectedImages && selectedImages.type.startsWith("image/")) {
+        fileUrl = await uploadImageToImgbb(selectedImages);
+      }
+
+      await addDoc(collection(db, "bibliography"), {
+        title: data.title,
+        link: data.link,
+        file: fileUrl,
+        updateAt: new Date().toISOString(),
       });
+
       toast.success("Post muvaffaqiyatli qo'shildi");
       reset({
         title: "",
@@ -46,11 +48,8 @@ export const CreateBibliograph = () => {
       });
       setSelectedImages(null);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Create bibliography error:", error);
+      toast.error("Qo'shishda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }

@@ -1,9 +1,18 @@
-import { Card, Image, Skeleton } from "@nextui-org/react";
+import { Card, Image, Skeleton, Spinner } from "@nextui-org/react";
 import { Footer, Header } from "../../components";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { api } from "../../api";
-import { AxiosError } from "axios";
+import {
+  collection,
+  DocumentData,
+  getDocs,
+  limit,
+  query,
+  QueryDocumentSnapshot,
+  startAfter,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 
 interface IGetStaff {
   about: string;
@@ -17,24 +26,52 @@ export const Management = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [getStaf, setGetStaf] = useState<IGetStaff[]>([]);
 
-  const fetchAnswers = async () => {
-    setLoading(true);
+  const PAGE_SIZE = 10;
+  const [lastDoc, setLastDoc] =
+    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+
+  const fetchAnswers = async (isNextPage = false) => {
+    if (isNextPage) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+    }
     try {
-      const response = await api.get("/staff");
-      setGetStaf(response.data.data);
+      const q =
+        isNextPage && lastDoc
+          ? query(
+              collection(db, "staff"),
+              startAfter(lastDoc),
+              limit(PAGE_SIZE),
+            )
+          : query(collection(db, "staff"), limit(PAGE_SIZE));
+      const snapshot = await getDocs(q);
+      const docs = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as IGetStaff[];
+      setGetStaf((prev) => (isNextPage ? [...prev, ...docs] : docs));
+      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+      setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
-      const errorMessage =
-        (error as AxiosError<{ message: string }>)?.response?.data?.message ||
-        "Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.";
-      toast.error(errorMessage);
+      console.error("Firestore Error:", error);
+      toast.error("Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.");
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
-  console.log(getStaf);
   useEffect(() => {
-    fetchAnswers();
+    fetchAnswers(false);
   }, []);
+
+  const observerRef = useInfiniteScroll({
+    hasMore,
+    loading: loading || loadingMore,
+    onLoadMore: () => fetchAnswers(true),
+  });
   return (
     <div>
       <Header />
@@ -76,6 +113,9 @@ export const Management = () => {
             </div>
           ))
         )}
+        <div ref={observerRef} className="flex justify-center py-4 h-10">
+          {loadingMore && <Spinner size="sm" />}
+        </div>
       </div>
       <Footer />
     </div>

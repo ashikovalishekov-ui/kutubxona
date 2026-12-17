@@ -1,8 +1,9 @@
 import { Button, Image, Input } from "@nextui-org/react";
-import axios from "axios";
+import { addDoc, collection } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
 import toast, { Toaster } from "react-hot-toast";
 import { FaTrash } from "react-icons/fa";
 
@@ -27,24 +28,19 @@ export const CreateBooks = () => {
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    const formData = new FormData();
-
-    if (data.book_img) {
-      selectedImages.forEach((file) => {
-        formData.append("book_img", file);
-      });
-    }
-    formData.append("title_uz", data.title_uz);
-    formData.append("text_uz", data.text_uz);
-    formData.append("author", data.author);
-
     try {
-      await api.post("/books/create-book", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-        withCredentials: true,
+      const uploadedUrls = await Promise.all(
+        selectedImages.map((file) => uploadImageToImgbb(file)),
+      );
+
+      await addDoc(collection(db, "books"), {
+        title_uz: data.title_uz,
+        text_uz: data.text_uz,
+        author: data.author,
+        book_img: uploadedUrls,
+        createdAt: new Date().toISOString(),
       });
+
       toast.success("Kitob muvaffaqiyatli qo'shildi");
       reset({
         author: "",
@@ -54,11 +50,8 @@ export const CreateBooks = () => {
       });
       setSelectedImages([]);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Create book error:", error);
+      toast.error("Kitob qo'shishda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }

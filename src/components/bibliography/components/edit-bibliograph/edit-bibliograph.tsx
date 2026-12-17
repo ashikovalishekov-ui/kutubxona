@@ -1,8 +1,9 @@
 import { FC, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
+import { doc, updateDoc } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import toast from "react-hot-toast";
-import axios from "axios";
 import { Button, Input } from "@nextui-org/react";
 
 interface FormData {
@@ -28,24 +29,24 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
   const [loading, setLoading] = useState<boolean>(false);
   const [selectedImages, setSelectedImages] = useState<File | null>(null);
   const onSubmit = async (data: FormData) => {
-    console.log(data);
     setLoading(true);
-    const formData = new FormData();
-    if (data.file) {
-      formData.append("file", data.file);
-    }
-    if (selectedImages) {
-      formData.append("file", selectedImages);
-    }
-    formData.append("title", data.title);
-    formData.append("link", data.link);
     try {
-      await api.put(`/bibliography/${data.id}`, formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      let fileUrl: string | undefined;
+      if (
+        selectedImages instanceof File &&
+        selectedImages.type.startsWith("image/")
+      ) {
+        fileUrl = await uploadImageToImgbb(selectedImages);
+      }
+
+      await updateDoc(doc(db, "bibliography", data.id), {
+        title: data.title,
+        link: data.link,
+        ...(fileUrl !== undefined ? { file: fileUrl } : {}),
+        updateAt: new Date().toISOString(),
       });
-      toast.success("Post muvaffaqiyatli qo'shildi");
+
+      toast.success("Post muvaffaqiyatli yangilandi");
       reset({
         title: "",
         file: null,
@@ -53,11 +54,8 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
       });
       setSelectedImages(null);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message);
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Update bibliography error:", error);
+      toast.error("Yangilashda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }

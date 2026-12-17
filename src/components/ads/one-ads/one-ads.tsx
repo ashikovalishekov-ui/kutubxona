@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Header } from "../../header";
 import { Footer } from "../../footer";
-import { api } from "../../../api";
+import { doc, getDoc, increment, updateDoc } from "firebase/firestore";
+import { db } from "../../../firebase";
 import { Spinner } from "@nextui-org/react";
 import { FaCalendar, FaEye } from "react-icons/fa";
 
@@ -20,10 +21,15 @@ export const OneAds = () => {
   const [getBook, setGetBook] = useState<IGetBook>();
   const [loading, setLoading] = useState(false);
   const getOnebook = async () => {
+    if (!adsId) return;
     setLoading(true);
     try {
-      const res = await api.get(`/posts/get-post/${adsId}`);
-      setGetBook(res.data.data);
+      const docRef = doc(db, "posts", adsId);
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        setGetBook({ id: docSnap.id, ...docSnap.data() } as IGetBook);
+        await updateDoc(docRef, { view_count: increment(1) }).catch(() => {});
+      }
     } catch (error) {
       console.log(error);
     } finally {

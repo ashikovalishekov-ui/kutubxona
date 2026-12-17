@@ -15,9 +15,20 @@ import {
 import { useEffect, useState } from "react";
 import { FaEdit, FaTrash } from "react-icons/fa";
 import { MdPublish } from "react-icons/md";
-import axios from "axios";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  DocumentData,
+  getDocs,
+  limit,
+  query,
+  QueryDocumentSnapshot,
+  startAfter,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import toast from "react-hot-toast";
-import { api } from "../../api";
 import { CreateStaff, EditStaff } from "./components";
 
 interface IGetallPosts {
@@ -34,17 +45,12 @@ export const PostStaff = () => {
   const handleActionClickRemove = async (id: string) => {
     setClickRemove(true);
     try {
-      const response = await api.delete(`/staff/${id}`);
-      if (response.status) {
-        toast.success("Muvaffaiyatli o'chirildi");
-        getPostsApi();
-      }
+      await deleteDoc(doc(db, "staff", id));
+      toast.success("Muvaffaiyatli o'chirildi");
+      getPostsApi();
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Firestore Error:", error);
+      toast.error("O'chirishda xatolik yuz berdi");
     } finally {
       setClickRemove(false);
     }
@@ -53,23 +59,50 @@ export const PostStaff = () => {
   const [isOpenEdit, setIsOpenEdit] = useState<boolean>(false);
 
   const [allPosts, setallPosts] = useState<IGetallPosts[]>([]);
+  const PAGE_SIZE = 10;
+  const [lastDoc, setLastDoc] =
+    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
-  const getPostsApi = async () => {
+  const getPostsApi = async (isNextPage = false) => {
+    if (isNextPage) {
+      setLoadingMore(true);
+    }
     try {
-      const response = await api.get("/staff");
-      setallPosts(response.data.data);
+      const q =
+        isNextPage && lastDoc
+          ? query(
+              collection(db, "staff"),
+              startAfter(lastDoc),
+              limit(PAGE_SIZE),
+            )
+          : query(collection(db, "staff"), limit(PAGE_SIZE));
+      const snapshot = await getDocs(q);
+      const docs = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as IGetallPosts[];
+      setallPosts((prev) => (isNextPage ? [...prev, ...docs] : docs));
+      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+      setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Firestore Error:", error);
+      toast.error("Xodimlarni yuklashda xatolik yuz berdi");
+    } finally {
+      setLoadingMore(false);
     }
   };
 
   useEffect(() => {
-    getPostsApi();
+    getPostsApi(false);
   }, []);
+
+  const observerRef = useInfiniteScroll({
+    hasMore,
+    loading: loadingMore,
+    onLoadMore: () => getPostsApi(true),
+  });
 
   const [idClick, setIdClick] = useState<IGetallPosts>({
     full_name: "",
@@ -191,6 +224,9 @@ export const PostStaff = () => {
             ))}
           </TableBody>
         </Table>
+        <div ref={observerRef} className="flex justify-center py-4 h-10">
+          {loadingMore && <Spinner size="sm" />}
+        </div>
       </div>
     </div>
   );

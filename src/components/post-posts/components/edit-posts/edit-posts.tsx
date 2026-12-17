@@ -1,8 +1,9 @@
 import { FC, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
+import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import toast from "react-hot-toast";
-import axios from "axios";
 import { Button, Image, Input } from "@nextui-org/react";
 import { FaTrash } from "react-icons/fa";
 
@@ -30,18 +31,20 @@ export const EditPosts: FC<TGetId> = ({ id }) => {
   const [selectedImages, setSelectedImages] = useState<File | null>(null);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    const formData = new FormData();
-    if (data.image && selectedImages) {
-      formData.append("image", selectedImages);
-    }
-    formData.append("title_uz", data.title_uz);
-    formData.append("text_uz", data.text_uz);
     try {
-      await api.put(`/posts/edit-post/${id}`, formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      let imageUrl: string | undefined;
+      if (selectedImages instanceof File) {
+        imageUrl = await uploadImageToImgbb(selectedImages);
+      } else if (typeof selectedImages === "string") {
+        imageUrl = selectedImages;
+      }
+
+      await updateDoc(doc(db, "posts", id), {
+        title_uz: data.title_uz,
+        text_uz: data.text_uz,
+        ...(imageUrl !== undefined ? { image: imageUrl } : {}),
       });
+
       toast.success("Post muvaffaqiyatli o'zgartirildi");
       reset({
         image: null,
@@ -50,11 +53,8 @@ export const EditPosts: FC<TGetId> = ({ id }) => {
       });
       setSelectedImages(null);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Update post error:", error);
+      toast.error("Postni yangilashda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }
@@ -62,18 +62,17 @@ export const EditPosts: FC<TGetId> = ({ id }) => {
 
   const editBooks = async (id: string) => {
     try {
-      const response = await api.get(`/posts/get-post/${id}`);
-
-      setSelectedImages(response.data.data.image);
-      setValue("image", response.data.data.image);
-      setValue("text_uz", response.data.data.text_uz);
-      setValue("title_uz", response.data.data.title_uz);
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
+      const docSnap = await getDoc(doc(db, "posts", id));
+      if (docSnap.exists()) {
+        const postData = docSnap.data();
+        setSelectedImages(postData.image || null);
+        setValue("image", postData.image || null);
+        setValue("text_uz", postData.text_uz || "");
+        setValue("title_uz", postData.title_uz || "");
       }
+    } catch (error) {
+      console.error("Get post error:", error);
+      toast.error("Post ma'lumotlarini olishda xatolik");
     }
   };
 

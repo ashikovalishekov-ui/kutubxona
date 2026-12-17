@@ -1,14 +1,24 @@
 import { FC, useCallback, useEffect, useState } from "react";
-import { api } from "../../api";
-import axios from "axios";
+import {
+  collection,
+  DocumentData,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  QueryDocumentSnapshot,
+  startAfter,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import toast from "react-hot-toast";
 import {
   Card,
   CardBody,
   CardFooter,
   Image,
-  Pagination,
   Skeleton,
+  Spinner,
 } from "@nextui-org/react";
 import { FaCalendar } from "react-icons/fa";
 
@@ -29,30 +39,62 @@ export const GetAllBooks: FC<AdsProps> = ({ pagination }) => {
   const [loading, setLoading] = useState<boolean>(false);
   const [allBooks, setAllBooks] = useState<IGetAllBooks[]>([]);
 
-  const [current, setCurrent] = useState<number>(1);
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const getAllBooks = useCallback(async (page = 1, limit = 10) => {
-    setLoading(true);
-    try {
-      const response = await api.get("/books/get-all-books", {
-        params: { page, limit },
-      });
-      setAllBooks(response.data.data);
-      setTotalPages(Math.ceil(response.data.pagination.total / limit));
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message);
+  const PAGE_SIZE = 8;
+  const [lastDoc, setLastDoc] =
+    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+
+  const getAllBooks = useCallback(
+    async (isNextPage = false) => {
+      if (isNextPage) {
+        setLoadingMore(true);
       } else {
-        toast.error("Error" + error);
+        setLoading(true);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      try {
+        const q =
+          isNextPage && lastDoc
+            ? query(
+                collection(db, "books"),
+                orderBy("createdAt", "desc"),
+                startAfter(lastDoc),
+                limit(PAGE_SIZE),
+              )
+            : query(
+                collection(db, "books"),
+                orderBy("createdAt", "desc"),
+                limit(PAGE_SIZE),
+              );
+        const snapshot = await getDocs(q);
+        const docs = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as IGetAllBooks[];
+
+        setAllBooks((prev) => (isNextPage ? [...prev, ...docs] : docs));
+        setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+        setHasMore(snapshot.docs.length === PAGE_SIZE);
+      } catch (error) {
+        console.error("Firestore Error:", error);
+        toast.error("Kitoblarni yuklashda xatolik yuz berdi");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [lastDoc],
+  );
 
   useEffect(() => {
-    getAllBooks(current);
-  }, [current]);
+    getAllBooks(false);
+  }, []);
+
+  const observerRef = useInfiniteScroll({
+    hasMore: pagination && hasMore,
+    loading: loading || loadingMore,
+    onLoadMore: () => getAllBooks(true),
+  });
   return (
     <div className="max-w-[1200px] mx-auto pt-[54px] pb-[75px] max-lg:p-10">
       {loading ? (
@@ -109,20 +151,10 @@ export const GetAllBooks: FC<AdsProps> = ({ pagination }) => {
           </div>
         </>
       )}
-      {pagination ? (
-        <div className="flex justify-center mt-[50px]">
-          <Pagination
-            isCompact
-            showControls
-            initialPage={1}
-            size="lg"
-            className="mx-auto"
-            total={totalPages}
-            onChange={(page) => setCurrent(page)}
-          />
+      {pagination && (
+        <div ref={observerRef} className="flex justify-center mt-[30px] h-10">
+          {loadingMore && <Spinner size="md" />}
         </div>
-      ) : (
-        <div></div>
       )}
     </div>
   );

@@ -1,19 +1,7 @@
-import { api } from "../../api";
+import { signOut } from "firebase/auth";
+import { auth } from "../../firebase";
 
-class LogoutServices {
-  async logout(success: string, message: string) {
-    try {
-      const response = await api.get("/auth/logout", {
-        params: {
-          success,
-          message,
-        },
-      });
-      return response;
-    } catch (error) {
-      return error;
-    }
-  }
-}
-
-export const logoutService = new LogoutServices();
+export const logoutService = async () => {
+  await signOut(auth);
+  return { success: true };
+};

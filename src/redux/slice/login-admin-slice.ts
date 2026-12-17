@@ -1,12 +1,11 @@
 import toast from "react-hot-toast";
 import { loginAdminService } from "../services";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import axios from "axios";
 
 const INITIAL_STATE = {
   isLoggedIn: false,
   succes: false,
-  user: null,
+  user: null as unknown,
   loading: false,
 };
 
@@ -23,14 +22,10 @@ export const loginAdmin = createAsyncThunk(
       toast.success("Login Success");
       return response;
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        const errorMessage = error.response?.data?.message || "Login Failed";
-        toast.error(errorMessage);
-        return rejectWithValue(errorMessage);
-      } else {
-        toast.error("An unexpected error occurred");
-        return rejectWithValue("An unexpected error occurred");
-      }
+      const errorMessage =
+        error instanceof Error ? error.message : "Login Failed";
+      toast.error(errorMessage);
+      return rejectWithValue(errorMessage);
     }
   },
 );
@@ -48,7 +43,7 @@ export const loginAdminSlice = createSlice({
     builder.addCase(loginAdmin.fulfilled, (state, action) => {
       state.isLoggedIn = true;
       state.user = action.payload;
-      localStorage.setItem("userId", action.payload.user.id);
+      localStorage.setItem("userId", action.payload.user.uid);
       location.replace("/admin");
       toast.success("Login Success");
       state.loading = false;

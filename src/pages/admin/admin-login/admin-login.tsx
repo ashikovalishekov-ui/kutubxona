@@ -1,9 +1,10 @@
 import { Button, Image, Input } from "@nextui-org/react";
 import { useForm, Controller } from "react-hook-form";
-import { RootState } from "../../../redux/store"; // Import the AppDispatch type
-import { Link } from "react-router-dom";
-import { useSelector } from "react-redux";
-import { api } from "../../../api";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../../../firebase";
+import toast from "react-hot-toast";
 
 interface FormData {
   email: string;
@@ -16,14 +17,20 @@ export const AdminLogin = () => {
     control,
     formState: { errors },
   } = useForm<FormData>();
-  const { loading } = useSelector((state: RootState) => state.loginAdmin);
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
   const onSubmit = async (data: FormData) => {
+    setLoading(true);
     try {
-      await api.post("/auth/login", data);
-      window.location.href = "/admin";
+      await signInWithEmailAndPassword(auth, data.email, data.password);
+      toast.success("Tizimga muvaffaqiyatli kirdingiz!");
+      navigate("/admin");
     } catch (error) {
-      console.log(error);
+      console.error(error);
+      toast.error("Email yoki parol noto'g'ri!");
+    } finally {
+      setLoading(false);
     }
   };
 

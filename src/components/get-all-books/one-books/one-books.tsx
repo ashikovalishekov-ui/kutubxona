@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Header } from "../../header";
 import { Footer } from "../../footer";
-import { api } from "../../../api";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../../../firebase";
 import { Spinner } from "@nextui-org/react";
 import { FaCalendar } from "react-icons/fa";
 
@@ -18,10 +19,13 @@ export const OneBooks = () => {
   const [getBook, setGetBook] = useState<IGetBook>();
   const [loading, setLoading] = useState(false);
   const getOnebook = async () => {
+    if (!bookId) return;
     setLoading(true);
     try {
-      const res = await api.get(`/books/get-book/${bookId}`);
-      setGetBook(res.data.data);
+      const docSnap = await getDoc(doc(db, "books", bookId));
+      if (docSnap.exists()) {
+        setGetBook({ id: docSnap.id, ...docSnap.data() } as IGetBook);
+      }
     } catch (error) {
       console.log(error);
     } finally {

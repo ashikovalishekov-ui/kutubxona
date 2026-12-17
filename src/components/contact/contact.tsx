@@ -1,8 +1,8 @@
 import { Button, Input, Textarea } from "@nextui-org/react";
 import { Controller, useForm } from "react-hook-form";
 import toast from "react-hot-toast";
-import { api } from "../../api";
-import axios from "axios";
+import { addDoc, collection } from "firebase/firestore";
+import { db } from "../../firebase";
 import { useState } from "react";
 import { YandexMap } from "../yandex-maps";
 
@@ -24,8 +24,10 @@ export const Contact = () => {
   const onSubmit = async (data: CreateContact) => {
     setLoading(true);
     try {
-      const response = await api.post("/contact", data);
-      console.log("Response:", response.data); // Yuborilgan javobni ko'rish
+      await addDoc(collection(db, "contacts"), {
+        ...data,
+        createdAt: new Date().toISOString(),
+      });
       toast.success("Xabaringiz muvaffaqiyatli yuborildi");
       reset({
         message: "",
@@ -34,11 +36,8 @@ export const Contact = () => {
         name: "",
       });
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        console.error("Error:", error);
-      }
+      console.error("Error:", error);
+      toast.error("Xabar yuborishda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }

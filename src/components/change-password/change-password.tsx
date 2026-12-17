@@ -1,9 +1,13 @@
 import { Button, Input } from "@nextui-org/react";
 import { Controller, useForm } from "react-hook-form";
 import { useState } from "react";
-import { api } from "../../api";
+import {
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
+} from "firebase/auth";
+import { auth } from "../../firebase";
 import { toast } from "react-hot-toast";
-import axios from "axios";
 
 interface FormData {
   oldPassword: string;
@@ -22,14 +26,25 @@ export const ChangePassword = () => {
   } = useForm<FormData>();
 
   const onSubmit = async (data: FormData) => {
-    setLoading(true);
+    if (data.newPassword !== data.confirmPassword) {
+      toast.error("Yangi parol va tasdiqlash paroli mos kelmadi!");
+      return;
+    }
 
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      toast.error("Foydalanuvchi topilmadi!");
+      return;
+    }
+
+    setLoading(true);
     try {
-      await api.put(`/auth/change-password`, {
-        oldPassword: data.oldPassword,
-        newPassword: data.newPassword,
-        confirmPassword: data.confirmPassword,
-      });
+      const credential = EmailAuthProvider.credential(
+        user.email,
+        data.oldPassword,
+      );
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, data.newPassword);
       toast.success("Parol muvaffaqiyatli yangilandi!");
       reset({
         oldPassword: "",
@@ -37,15 +52,8 @@ export const ChangePassword = () => {
         confirmPassword: "",
       });
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message);
-        reset({
-          oldPassword: "",
-          newPassword: "",
-          confirmPassword: "",
-        });
-        toast.error("Error" + error);
-      }
+      console.error("Password change error:", error);
+      toast.error("Parolni o'zgartirishda xatolik yuz berdi!");
     } finally {
       setLoading(false);
     }

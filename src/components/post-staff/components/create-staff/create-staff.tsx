@@ -1,8 +1,9 @@
 import { Button, Image, Input } from "@nextui-org/react";
-import axios from "axios";
+import { addDoc, collection } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
 import toast, { Toaster } from "react-hot-toast";
 
 interface FormData {
@@ -28,20 +29,20 @@ export const CreateStaff = () => {
   const [selectedImages, setSelectedImages] = useState<File | null>(null);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    const formData = new FormData();
-    if (data.avatar && selectedImages) {
-      formData.append("avatar", selectedImages);
-    }
-    formData.append("full_name", data.full_name);
-    formData.append("position", data.position);
-    formData.append("birthday", data.birthday);
-    formData.append("about", data.about);
     try {
-      await api.post("/staff", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      let avatarUrl = "";
+      if (selectedImages) {
+        avatarUrl = await uploadImageToImgbb(selectedImages);
+      }
+
+      await addDoc(collection(db, "staff"), {
+        full_name: data.full_name,
+        position: data.position,
+        birthday: data.birthday,
+        about: data.about,
+        avatar: avatarUrl,
       });
+
       toast.success("Xodim muvaffaqiyatli qo'shildi");
       reset({
         avatar: null,
@@ -52,11 +53,8 @@ export const CreateStaff = () => {
       });
       setSelectedImages(null);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Create staff error:", error);
+      toast.error("Xodim qo'shishda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }

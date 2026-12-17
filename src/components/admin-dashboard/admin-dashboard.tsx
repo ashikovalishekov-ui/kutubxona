@@ -1,7 +1,7 @@
-import { AxiosError } from "axios";
+import { collection, getDocs, orderBy, query } from "firebase/firestore";
+import { db } from "../../firebase";
 import toast from "react-hot-toast";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../api";
 import { FaRegEye, FaUser } from "react-icons/fa";
 import {
   Spinner,
@@ -44,29 +44,34 @@ export const AdminDashboard = () => {
   const fetchAnswers = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await api.get("/posts/get-all-posts", {
-        params: { limit: 2147483647 },
-      });
+      const q = query(collection(db, "posts"), orderBy("createdAt", "desc"));
+      const snapshot = await getDocs(q);
+      const posts = snapshot.docs.map((doc) => doc.data()) as {
+        createdAt: string;
+        view_count: string | number;
+      }[];
 
       setData(
-        response.data.data.reduceRight(
-          (a: ChartData[], c: { createdAt: string; view_count: string }) => {
-            const Oy = c.createdAt.slice(0, 7).replace("-", " ");
+        posts.reduceRight(
+          (
+            a: ChartData[],
+            c: { createdAt: string; view_count: string | number },
+          ) => {
+            const Oy = (c.createdAt || "").slice(0, 7).replace("-", " ");
             const i = a.find((Postlar) => Postlar.Oy === Oy);
             if (i) {
-              i.Tomoshabinlar += +c.view_count;
+              i.Tomoshabinlar += +(c.view_count || 0);
               i.Postlar++;
-            } else a.push({ Oy, Tomoshabinlar: +c.view_count, Postlar: 1 });
+            } else
+              a.push({ Oy, Tomoshabinlar: +(c.view_count || 0), Postlar: 1 });
             return a;
           },
           [],
         ),
       );
     } catch (error) {
-      const errorMessage =
-        (error as AxiosError<{ message: string }>)?.response?.data?.message ||
-        "Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.";
-      toast.error(errorMessage);
+      console.error("Firestore Error:", error);
+      toast.error("Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.");
     } finally {
       setLoading(false);
     }
@@ -75,9 +80,10 @@ export const AdminDashboard = () => {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await api.get("/contact/messages");
+      const snapshot = await getDocs(collection(db, "contacts"));
+      const contacts = snapshot.docs.map((doc) => doc.data()) as TUser[];
       setUsers(
-        response.data.data.reduce((acc: TUser[], cur: TUser) => {
+        contacts.reduce((acc: TUser[], cur: TUser) => {
           if (
             !acc.find(
               (user) => user.email === cur.email || user.phone === cur.phone,
@@ -89,10 +95,8 @@ export const AdminDashboard = () => {
         }, []),
       );
     } catch (error) {
-      const errorMessage =
-        (error as AxiosError<{ message: string }>)?.response?.data?.message ||
-        "Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.";
-      toast.error(errorMessage);
+      console.error("Firestore Error:", error);
+      toast.error("Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.");
     } finally {
       setLoading(false);
     }

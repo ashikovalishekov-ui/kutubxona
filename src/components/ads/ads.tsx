@@ -1,12 +1,22 @@
-import { Card, Image, Pagination, Skeleton } from "@nextui-org/react";
-import { AxiosError } from "axios";
+import { Card, Image, Skeleton, Spinner } from "@nextui-org/react";
+import {
+  collection,
+  DocumentData,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  QueryDocumentSnapshot,
+  startAfter,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import { FC, useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { FaCalendar, FaRegEye } from "react-icons/fa";
-import { api } from "../../api";
 
 interface IAdsProps {
-  id: number;
+  id: number | string;
   title_uz: string;
   image: string;
   createdAt: string;
@@ -18,33 +28,68 @@ type AdsProps = {
   data: IAdsProps[];
 };
 export const Ads: FC<AdsProps> = ({ data, pagination }) => {
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [current, setCurrent] = useState<number>(1);
+  const PAGE_SIZE = 8;
+  const [lastDoc, setLastDoc] =
+    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [allPosts, setAllPosts] = useState<IAdsProps[]>([]);
 
-  const fetchAnswers = useCallback(async (page = 1, limit = 10) => {
-    setLoading(true);
-    try {
-      const response = await api.get("/posts/get-all-posts", {
-        params: { page, limit },
-      });
-      setAllPosts(response.data.data);
+  const fetchAnswers = useCallback(
+    async (isNextPage = false) => {
+      if (isNextPage) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
+      try {
+        const q =
+          isNextPage && lastDoc
+            ? query(
+                collection(db, "posts"),
+                orderBy("createdAt", "desc"),
+                startAfter(lastDoc),
+                limit(PAGE_SIZE),
+              )
+            : query(
+                collection(db, "posts"),
+                orderBy("createdAt", "desc"),
+                limit(PAGE_SIZE),
+              );
+        const snapshot = await getDocs(q);
+        const docs = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as unknown as IAdsProps[];
 
-      setTotalPages(Math.ceil(response.data.pagination.total / limit));
-    } catch (error) {
-      const errorMessage =
-        (error as AxiosError<{ message: string }>)?.response?.data?.message ||
-        "Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.";
-      toast.error(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        setAllPosts((prev) => (isNextPage ? [...prev, ...docs] : docs));
+        setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+        setHasMore(snapshot.docs.length === PAGE_SIZE);
+      } catch (error) {
+        console.error("Firestore Error:", error);
+        toast.error("Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [lastDoc],
+  );
+
   useEffect(() => {
-    fetchAnswers(current);
-    setAllPosts(data);
-  }, [current, data]);
+    if (data && data.length > 0 && !pagination) {
+      setAllPosts(data);
+    } else {
+      fetchAnswers(false);
+    }
+  }, [data, pagination]);
+
+  const observerRef = useInfiniteScroll({
+    hasMore: pagination && hasMore,
+    loading: loading || loadingMore,
+    onLoadMore: () => fetchAnswers(true),
+  });
 
   return (
     <div>
@@ -110,20 +155,10 @@ export const Ads: FC<AdsProps> = ({ data, pagination }) => {
           </div>
         </div>
 
-        {pagination ? (
-          <div className="flex justify-center mt-[50px]">
-            <Pagination
-              isCompact
-              showControls
-              initialPage={1}
-              size="lg"
-              className="mx-auto"
-              total={totalPages}
-              onChange={(page) => setCurrent(page)}
-            />
+        {pagination && (
+          <div ref={observerRef} className="flex justify-center mt-[30px] h-10">
+            {loadingMore && <Spinner size="md" />}
           </div>
-        ) : (
-          <div></div>
         )}
       </div>
     </div>

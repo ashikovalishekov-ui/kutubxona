@@ -1,8 +1,9 @@
 import { FC, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
+import { doc, updateDoc } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import toast from "react-hot-toast";
-import axios from "axios";
 import { Button, Image, Input } from "@nextui-org/react";
 import { FaTrash } from "react-icons/fa";
 
@@ -32,22 +33,23 @@ export const EditStaff: FC<TForm> = ({ id }) => {
   const [selectedImages, setSelectedImages] = useState<File | null>(null);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    const formData = new FormData();
-    if (data.avatar && selectedImages) {
-      formData.append("avatar", selectedImages);
-    }
-    formData.append("about", data.about);
-    formData.append("birthday", data.birthday.slice(0, 10));
-    formData.append("full_name", data.full_name);
-    formData.append("position", data.position);
-
     try {
-      await api.put(`/staff/${id.id}`, formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      let avatarUrl: string | undefined;
+      if (selectedImages instanceof File) {
+        avatarUrl = await uploadImageToImgbb(selectedImages);
+      } else if (typeof selectedImages === "string") {
+        avatarUrl = selectedImages;
+      }
+
+      await updateDoc(doc(db, "staff", id.id), {
+        about: data.about,
+        birthday: data.birthday.slice(0, 10),
+        full_name: data.full_name,
+        position: data.position,
+        ...(avatarUrl !== undefined ? { avatar: avatarUrl } : {}),
       });
-      toast.success("Post muvaffaqiyatli o'zgartirildi");
+
+      toast.success("Xodim muvaffaqiyatli o'zgartirildi");
       reset({
         avatar: null,
         about: "",
@@ -57,11 +59,8 @@ export const EditStaff: FC<TForm> = ({ id }) => {
       });
       setSelectedImages(null);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message);
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Update staff error:", error);
+      toast.error("Xodimni yangilashda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }

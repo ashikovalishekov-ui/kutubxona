@@ -1,8 +1,9 @@
 import { FC, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
+import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import toast from "react-hot-toast";
-import axios from "axios";
 import { Button, Image, Input } from "@nextui-org/react";
 import { FaPlus, FaTrash } from "react-icons/fa";
 
@@ -33,27 +34,32 @@ export const EditBook: FC<TGetId> = ({ id }) => {
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    const formData = new FormData();
-    if (data.author_img) {
-      formData.append("author_img", data.author_img);
-    }
-    if (data.book_img) {
-      selectedImages.forEach((file) => {
-        formData.append("book_img", file);
-      });
-    }
-    formData.append("title_uz", data.title_uz);
-    formData.append("text_uz", data.text_uz);
-    formData.append("author", data.author);
-    formData.append("publisher", data.publisher);
-
     try {
-      await api.put(`/books/update-book/${id}`, formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      const uploadedBookImgs = await Promise.all(
+        (selectedImages as unknown as (File | string)[]).map((item) =>
+          item instanceof File
+            ? uploadImageToImgbb(item)
+            : Promise.resolve(item),
+        ),
+      );
+
+      let authorImgUrl: string | null = null;
+      if (data.author_img instanceof File) {
+        authorImgUrl = await uploadImageToImgbb(data.author_img);
+      } else if (typeof data.author_img === "string") {
+        authorImgUrl = data.author_img;
+      }
+
+      await updateDoc(doc(db, "books", id), {
+        title_uz: data.title_uz,
+        text_uz: data.text_uz,
+        author: data.author,
+        publisher: data.publisher || "",
+        book_img: uploadedBookImgs,
+        ...(authorImgUrl ? { author_img: authorImgUrl } : {}),
       });
-      toast.success("Kitob muvaffaqiyatli qo'shildi");
+
+      toast.success("Kitob muvaffaqiyatli yangilandi");
       reset({
         author: "",
         book_img: [],
@@ -63,11 +69,8 @@ export const EditBook: FC<TGetId> = ({ id }) => {
       });
       setSelectedImages([]);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Update book error:", error);
+      toast.error("Kitobni yangilashda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }
@@ -75,21 +78,20 @@ export const EditBook: FC<TGetId> = ({ id }) => {
 
   const editBooks = async (id: string) => {
     try {
-      const response = await api.get(`/books/get-book/${id}`);
-
-      setSelectedImages(response.data.data.book_img);
-      setValue("author", response.data.data.author);
-      setValue("author_img", response.data.data.author_img);
-      setValue("book_img", response.data.data.book_img);
-      setValue("publisher", response.data.data.publisher);
-      setValue("text_uz", response.data.data.text_uz);
-      setValue("title_uz", response.data.data.title_uz);
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
+      const docSnap = await getDoc(doc(db, "books", id));
+      if (docSnap.exists()) {
+        const bookData = docSnap.data();
+        setSelectedImages(bookData.book_img || []);
+        setValue("author", bookData.author || "");
+        setValue("author_img", bookData.author_img || null);
+        setValue("book_img", bookData.book_img || []);
+        setValue("publisher", bookData.publisher || "");
+        setValue("text_uz", bookData.text_uz || "");
+        setValue("title_uz", bookData.title_uz || "");
       }
+    } catch (error) {
+      console.error("Get book error:", error);
+      toast.error("Kitob ma'lumotlarini olishda xatolik");
     }
   };
 

@@ -3,7 +3,7 @@ import { getAdsService } from "../services";
 import toast from "react-hot-toast";
 
 interface Ad {
-  id: number;
+  id: number | string;
   title_uz: string;
   image: string;
   createdAt: string;

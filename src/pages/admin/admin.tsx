@@ -8,7 +8,8 @@ import { Link } from "react-router-dom";
 import { PostPosts } from "../../components/post-posts";
 import { PostStaff } from "../../components/post-staff";
 import { Notification } from "../../components/notification";
-import { api } from "../../api";
+import { signOut } from "firebase/auth";
+import { auth } from "../../firebase";
 
 export const Admin = () => {
   const ADMIN_MOCK = [
@@ -53,7 +54,7 @@ export const Admin = () => {
 
   const logOutBtn = async () => {
     try {
-      await api.get("/auth/logout");
+      await signOut(auth);
       window.location.href = "/";
       localStorage.removeItem("userId");
     } catch (error) {

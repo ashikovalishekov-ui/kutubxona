@@ -1,21 +1,23 @@
-import { api } from "../../api";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { auth } from "../../firebase";
 
-interface LoginData {
+export const loginAdminService = async (data: {
   email: string;
   password: string;
-}
-
-export const loginAdminService = async (data: LoginData) => {
-  const response = await api.post("/auth/login", data);
-  return response.data;
+}) => {
+  const userCredential = await signInWithEmailAndPassword(
+    auth,
+    data.email,
+    data.password,
+  );
+  return { user: userCredential.user };
 };
 
 export const logoutAdminService = async () => {
-  const response = await api.get("/auth/logout");
-  return response.data;
+  await signOut(auth);
+  return { success: true };
 };
 
-export const userService = async () => {
-  const response = await api.get("/auth/profile");
-  return response?.data || null;
+export const getAdminProfileService = async () => {
+  return { user: auth.currentUser };
 };

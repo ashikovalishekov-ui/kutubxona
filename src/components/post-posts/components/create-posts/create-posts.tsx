@@ -1,8 +1,9 @@
 import { Button, Image, Input } from "@nextui-org/react";
-import axios from "axios";
+import { addDoc, collection } from "firebase/firestore";
+import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { api } from "../../../../api";
 import toast, { Toaster } from "react-hot-toast";
 
 interface FormData {
@@ -27,18 +28,20 @@ export const CreatePosts = () => {
   const [selectedImages, setSelectedImages] = useState<File | null>(null);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    const formData = new FormData();
-    if (data.image && selectedImages) {
-      formData.append("image", selectedImages);
-    }
-    formData.append("title_uz", data.title_uz);
-    formData.append("text_uz", data.text_uz);
     try {
-      await api.post("/posts/create-post", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      let imageUrl = "";
+      if (selectedImages) {
+        imageUrl = await uploadImageToImgbb(selectedImages);
+      }
+
+      await addDoc(collection(db, "posts"), {
+        title_uz: data.title_uz,
+        text_uz: data.text_uz,
+        image: imageUrl,
+        view_count: 0,
+        createdAt: new Date().toISOString(),
       });
+
       toast.success("Post muvaffaqiyatli qo'shildi");
       reset({
         image: null,
@@ -47,11 +50,8 @@ export const CreatePosts = () => {
       });
       setSelectedImages(null);
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error("Axios Error:", error.message); // Axios xatoliklarini ushlash
-      } else {
-        toast.error("Error" + error);
-      }
+      console.error("Create post error:", error);
+      toast.error("Post qo'shishda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }

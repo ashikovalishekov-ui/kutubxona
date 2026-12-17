@@ -8,17 +8,19 @@ interface AdminProtectedProps {
 }
 
 export const AdminProtected = ({ children }: AdminProtectedProps) => {
-  const user = useGetUser(); // Redux'dan foydalanuvchini olish
-  const navigate = useNavigate(); // React Router navigatsiyasi
+  const { user, loading } = useGetUser();
+  const navigate = useNavigate();
 
   useEffect(() => {
-    if (!user) {
-      // Login qilmagan foydalanuvchilar uchun
+    if (!loading && !user) {
       toast.error("Iltimos birinchi login qiling");
-      navigate("/admin-login"); // Login sahifasiga yo‘naltirish
+      navigate("/admin-login");
     }
-  }, [user, navigate]);
+  }, [user, loading, navigate]);
 
-  // Foydalanuvchi login qilgan bo‘lsa, bolalar komponentini qaytaradi
+  if (loading || !user) {
+    return null;
+  }
+
   return <>{children}</>;
 };

@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import { Footer, Header } from "../../components";
-import { api } from "../../api";
-import { AxiosError } from "axios";
+import {
+  collection,
+  DocumentData,
+  getDocs,
+  limit,
+  query,
+  QueryDocumentSnapshot,
+  startAfter,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import toast from "react-hot-toast";
 import { Image, Spinner } from "@nextui-org/react";
 import { Link } from "react-router-dom";
@@ -16,23 +25,52 @@ interface IBibliog {
 export const LocalNew = () => {
   const [bibliograp, setBibliograph] = useState<IBibliog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const getBibliograph = async () => {
-    setLoading(false);
+  const PAGE_SIZE = 10;
+  const [lastDoc, setLastDoc] =
+    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+
+  const getBibliograph = async (isNextPage = false) => {
+    if (isNextPage) {
+      setLoadingMore(true);
+    } else {
+      setLoading(false);
+    }
     try {
-      const response = await api.get("/bibliography/all");
-      setBibliograph(response.data.data);
+      const q =
+        isNextPage && lastDoc
+          ? query(
+              collection(db, "bibliography"),
+              startAfter(lastDoc),
+              limit(PAGE_SIZE),
+            )
+          : query(collection(db, "bibliography"), limit(PAGE_SIZE));
+      const snapshot = await getDocs(q);
+      const docs = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as unknown as IBibliog[];
+      setBibliograph((prev) => (isNextPage ? [...prev, ...docs] : docs));
+      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+      setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
-      const errorMessage =
-        (error as AxiosError<{ message: string }>)?.response?.data?.message ||
-        "Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.";
-      toast.error(errorMessage);
+      console.error("Firestore Error:", error);
+      toast.error("Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.");
     } finally {
       setLoading(true);
+      setLoadingMore(false);
     }
   };
   useEffect(() => {
-    getBibliograph();
+    getBibliograph(false);
   }, []);
+
+  const observerRef = useInfiniteScroll({
+    hasMore,
+    loading: !loading || loadingMore,
+    onLoadMore: () => getBibliograph(true),
+  });
 
   return (
     <div className="w-full">
@@ -62,6 +100,9 @@ export const LocalNew = () => {
                   )}
                 </div>
               ))}
+              <div ref={observerRef} className="flex justify-center py-4 h-10">
+                {loadingMore && <Spinner size="sm" />}
+              </div>
             </div>
           ) : (
             <div className="text-center py-32">
