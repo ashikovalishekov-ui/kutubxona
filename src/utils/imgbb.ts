@@ -15,7 +15,7 @@ export const getImgbbApiKey = async (): Promise<string> => {
     throw new Error("Admin user documentida imgbbkey topilmadi");
   }
 
-  return userData.imgbbkey as string;
+  return String(userData.imgbbkey).trim();
 };
 
 export const uploadImageToImgbb = async (file: File): Promise<string> => {
@@ -32,7 +32,10 @@ export const uploadImageToImgbb = async (file: File): Promise<string> => {
   );
 
   if (!response.ok) {
-    throw new Error(`ImgBB yuklashda xatolik: ${response.status}`);
+    const errBody = await response.json().catch(() => null);
+    throw new Error(
+      errBody?.error?.message || `ImgBB yuklashda xatolik: ${response.status}`,
+    );
   }
 
   const result = await response.json();
