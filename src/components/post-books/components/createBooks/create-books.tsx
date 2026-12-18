@@ -2,7 +2,7 @@ import { Button, Image, Input } from "@nextui-org/react";
 import { addDoc, collection } from "firebase/firestore";
 import { db } from "../../../../firebase";
 import { uploadImageToImgbb } from "../../../../utils/imgbb";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import toast, { Toaster } from "react-hot-toast";
 import { FaTrash } from "react-icons/fa";
@@ -13,21 +13,44 @@ interface FormData {
   text_uz: string;
   author: string;
 }
+
 export const CreateBooks = () => {
   const {
     handleSubmit,
     control,
     reset,
-    register,
     setValue,
     formState: { errors },
-  } = useForm<FormData>();
+  } = useForm<FormData>({
+    defaultValues: {
+      book_img: [],
+      title_uz: "",
+      text_uz: "",
+      author: "",
+    },
+  });
 
-  const [loading, setLoading] = useState<boolean>(false);
-
+  const [loading, setLoading] = useState(false);
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+
+  useEffect(() => {
+    const urls = selectedImages.map((file) => URL.createObjectURL(file));
+    setPreviewUrls(urls);
+
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [selectedImages]);
+
   const onSubmit = async (data: FormData) => {
+    if (selectedImages.length === 0) {
+      toast.error("Kamida bitta kitob rasmini tanlang");
+      return;
+    }
+
     setLoading(true);
+
     try {
       const uploadedUrls = await Promise.all(
         selectedImages.map((file) => uploadImageToImgbb(file)),
@@ -42,38 +65,52 @@ export const CreateBooks = () => {
       });
 
       toast.success("Kitob muvaffaqiyatli qo'shildi");
-      reset({
-        author: "",
-        book_img: [],
-        text_uz: "",
-        title_uz: "",
-      });
+
+      reset();
       setSelectedImages([]);
     } catch (error) {
       console.error("Create book error:", error);
-      toast.error("Kitob qo'shishda xatolik yuz berdi");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Kitob qo'shishda xatolik yuz berdi",
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files) {
-      const fileArray = Array.from(files); // Convert FileList to Array
-      setSelectedImages((prevImages) => [...prevImages, ...fileArray]); // Append new files
-      setValue("book_img", [...selectedImages, ...fileArray]); // Update react-hook-form
+    const files = Array.from(e.target.files ?? []);
+
+    if (files.length > 0) {
+      const updatedImages = [...selectedImages, ...files];
+      setSelectedImages(updatedImages);
+
+      setValue("book_img", updatedImages, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
     }
+
+    e.target.value = "";
   };
+
   const handleRemoveImage = (index: number) => {
     const updatedImages = selectedImages.filter((_, i) => i !== index);
+
     setSelectedImages(updatedImages);
-    setValue("book_img", updatedImages);
+
+    setValue("book_img", updatedImages, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
   };
 
   return (
     <div>
       <Toaster />
+
       <form onSubmit={handleSubmit(onSubmit)} className="mt-10">
         <Controller
           name="title_uz"
@@ -82,13 +119,15 @@ export const CreateBooks = () => {
           render={({ field }) => (
             <Input
               {...field}
-              label={"Kitobning nomi"}
+              aria-label="Kitobning nomi"
+              label="Kitobning nomi"
               size="sm"
-              isInvalid={Boolean(errors.title_uz?.message)}
-              errorMessage={errors.title_uz?.message as string}
+              isInvalid={Boolean(errors.title_uz)}
+              errorMessage={errors.title_uz?.message}
             />
           )}
         />
+
         <Controller
           name="text_uz"
           control={control}
@@ -96,14 +135,16 @@ export const CreateBooks = () => {
           render={({ field }) => (
             <Input
               {...field}
-              label={"Kitob haqida"}
+              aria-label="Kitob haqida"
+              label="Kitob haqida"
               size="sm"
-              isInvalid={Boolean(errors.text_uz?.message)}
+              isInvalid={Boolean(errors.text_uz)}
               className="mt-6"
-              errorMessage={errors.text_uz?.message as string}
+              errorMessage={errors.text_uz?.message}
             />
           )}
         />
+
         <Controller
           name="author"
           control={control}
@@ -111,11 +152,12 @@ export const CreateBooks = () => {
           render={({ field }) => (
             <Input
               {...field}
-              label={"Kitob muallifi"}
+              aria-label="Kitob muallifi"
+              label="Kitob muallifi"
               size="sm"
-              isInvalid={Boolean(errors.author?.message)}
+              isInvalid={Boolean(errors.author)}
               className="mt-6"
-              errorMessage={errors.author?.message as string}
+              errorMessage={errors.author?.message}
             />
           )}
         />
@@ -123,37 +165,46 @@ export const CreateBooks = () => {
         <label htmlFor="img1" className="block mb-3">
           Kitobning rasmlarini kiriting
         </label>
+
         <input
           type="file"
           accept="image/*"
           id="img1"
           multiple
-          {...register("book_img")}
           onChange={handleFileChange}
         />
+
         {selectedImages.map((img, index) => (
-          <div key={index} className="flex items-center justify-between">
+          <div
+            key={`${img.name}-${index}`}
+            className="flex items-center justify-between"
+          >
             <p>{img.name}</p>
+
             <Image
-              src={URL.createObjectURL(img) || ""}
-              alt="Selected"
+              src={previewUrls[index] ?? ""}
+              alt={`Tanlangan kitob rasmi ${index + 1}`}
               style={{ width: "100px", height: "100px" }}
             />
 
-            <Button color="danger" onClick={() => handleRemoveImage(index)}>
+            <Button
+              type="button"
+              color="danger"
+              onPress={() => handleRemoveImage(index)}
+              aria-label="Rasmni o'chirish"
+            >
               <FaTrash />
             </Button>
           </div>
         ))}
 
-        <Button
-          color="primary"
-          isLoading={loading}
+        <button
           type="submit"
-          className="mt-10 w-full max-lg:mb-5"
+          disabled={loading}
+          className="mt-10 w-full max-lg:mb-5 rounded-lg bg-blue-600 py-3 text-white disabled:opacity-50"
         >
-          Yuborish
-        </Button>
+          {loading ? "Yuklanmoqda..." : "Yuborish"}
+        </button>
       </form>
     </div>
   );

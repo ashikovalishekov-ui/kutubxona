@@ -1,4 +1,4 @@
-import { Button, Input } from "@nextui-org/react";
+import { Input } from "@nextui-org/react";
 import { addDoc, collection } from "firebase/firestore";
 import { db } from "../../../../firebase";
 import { uploadImageToImgbb } from "../../../../utils/imgbb";
@@ -8,29 +8,43 @@ import toast, { Toaster } from "react-hot-toast";
 
 interface FormData {
   title: string;
-  id: string;
   file: File | null;
   link: string;
 }
+
 export const CreateBibliograph = () => {
   const {
     handleSubmit,
     control,
     reset,
-    register,
     setValue,
     formState: { errors },
-  } = useForm<FormData>();
+  } = useForm<FormData>({
+    defaultValues: {
+      title: "",
+      file: null,
+      link: "",
+    },
+  });
 
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  const [selectedImages, setSelectedImages] = useState<File | null>(null);
   const onSubmit = async (data: FormData) => {
+    if (!selectedFile) {
+      toast.error("PDF faylni tanlang");
+      return;
+    }
+
     setLoading(true);
+
     try {
       let fileUrl: string | null = null;
-      if (selectedImages && selectedImages.type.startsWith("image/")) {
-        fileUrl = await uploadImageToImgbb(selectedImages);
+
+      if (selectedFile.type === "application/pdf") {
+        fileUrl = await uploadImageToImgbb(selectedFile);
+      } else {
+        throw new Error("Faqat PDF fayl yuklash mumkin");
       }
 
       await addDoc(collection(db, "bibliography"), {
@@ -40,33 +54,40 @@ export const CreateBibliograph = () => {
         updateAt: new Date().toISOString(),
       });
 
-      toast.success("Post muvaffaqiyatli qo'shildi");
-      reset({
-        title: "",
-        file: null,
-        link: "",
-      });
-      setSelectedImages(null);
+      toast.success("Bibliografiya muvaffaqiyatli qo'shildi");
+
+      reset();
+      setSelectedFile(null);
     } catch (error) {
       console.error("Create bibliography error:", error);
-      toast.error("Qo'shishda xatolik yuz berdi");
+      toast.error(
+        error instanceof Error ? error.message : "Qo'shishda xatolik yuz berdi",
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files) {
-      // Convert FileList to Array
-      setSelectedImages(files[0]); // Append new files
-      setValue("file", files[0]); // Update react-hook-form
+    const file = e.target.files?.[0] ?? null;
+
+    if (file && file.type !== "application/pdf") {
+      toast.error("Faqat PDF fayl tanlang");
+      e.target.value = "";
+      return;
     }
+
+    setSelectedFile(file);
+    setValue("file", file, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
   };
 
   return (
     <div>
       <Toaster />
+
       <form onSubmit={handleSubmit(onSubmit)} className="mt-10">
         <Controller
           name="title"
@@ -75,14 +96,16 @@ export const CreateBibliograph = () => {
           render={({ field }) => (
             <Input
               {...field}
-              label={"Bibliografiya nomi"}
+              aria-label="Bibliografiya nomi"
+              label="Bibliografiya nomi"
               size="sm"
-              isInvalid={Boolean(errors.title?.message)}
+              isInvalid={Boolean(errors.title)}
               isRequired
-              errorMessage={errors.title?.message as string}
+              errorMessage={errors.title?.message}
             />
           )}
         />
+
         <Controller
           name="link"
           control={control}
@@ -90,35 +113,40 @@ export const CreateBibliograph = () => {
           render={({ field }) => (
             <Input
               {...field}
-              label={"Bibliografiya link"}
+              aria-label="Bibliografiya linki"
+              label="Bibliografiya link"
               size="sm"
-              isInvalid={Boolean(errors.link?.message)}
+              isInvalid={Boolean(errors.link)}
               isRequired
               className="mt-6"
-              errorMessage={errors.link?.message as string}
+              errorMessage={errors.link?.message}
             />
           )}
         />
 
         <label htmlFor="img1" className="block mt-3">
-          Bibliografiya fileni kiriting
+          Bibliografiya PDF faylini kiriting
         </label>
+
         <input
           type="file"
           accept="application/pdf"
           id="img1"
-          {...register("file")}
+          aria-label="Bibliografiya PDF fayli"
           onChange={handleFileChange}
         />
 
-        <Button
-          color="primary"
-          isLoading={loading}
+        {selectedFile && (
+          <p className="mt-2 text-sm">Tanlangan fayl: {selectedFile.name}</p>
+        )}
+
+        <button
           type="submit"
-          className="mt-10 w-full"
+          disabled={loading}
+          className="mt-10 w-full rounded-lg bg-blue-600 py-3 text-white disabled:opacity-50"
         >
-          Yuborish
-        </Button>
+          {loading ? "Yuklanmoqda..." : "Yuborish"}
+        </button>
       </form>
     </div>
   );
