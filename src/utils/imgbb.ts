@@ -21,6 +21,7 @@ export const getImgbbApiKey = async (): Promise<string> => {
 export const uploadImageToImgbb = async (file: File): Promise<string> => {
   const apiKey = await getImgbbApiKey();
   const formData = new FormData();
+  formData.append("key", apiKey);
   formData.append("image", file);
 
   const response = await fetch(
