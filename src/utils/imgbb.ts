@@ -26,13 +26,71 @@ export const getImgbbApiKey = async (): Promise<string> => {
   return key;
 };
 
+const compressImageIfNeeded = async (file: File): Promise<File> => {
+  const MAX_SIZE = 2 * 1024 * 1024; // 2MB
+  if (file.size <= MAX_SIZE || !file.type.startsWith("image/")) {
+    return file;
+  }
+
+  console.log("[ImgUpload] Compressing large image:", file.size);
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxDim = 1600;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx?.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            const compressed = new File(
+              [blob],
+              file.name.replace(/\.[^.]+$/, ".jpg"),
+              {
+                type: "image/jpeg",
+              },
+            );
+            console.log("[ImgUpload] Compressed size:", compressed.size);
+            resolve(compressed);
+          } else {
+            resolve(file);
+          }
+        },
+        "image/jpeg",
+        0.85,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+};
+
 export const uploadImageToImgbb = async (file: File): Promise<string> => {
   const apiKey = await getImgbbApiKey();
+  const fileToUpload = await compressImageIfNeeded(file);
   const formData = new FormData();
-  formData.append("source", file);
+  formData.append("source", fileToUpload);
   formData.append("key", apiKey);
 
-  console.log("[ImgUpload] Uploading file:", file.name, file.type, file.size);
+  console.log(
+    "[ImgUpload] Uploading file:",
+    fileToUpload.name,
+    fileToUpload.type,
+    fileToUpload.size,
+  );
   const response = await fetch("/api/imgbb/upload", {
     method: "POST",
     headers: {
