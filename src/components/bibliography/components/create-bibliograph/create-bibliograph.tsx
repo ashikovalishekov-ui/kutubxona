@@ -1,7 +1,7 @@
 import { Input } from "@nextui-org/react";
 import { addDoc, collection } from "firebase/firestore";
 import { db } from "../../../../firebase";
-import { uploadImageToImgbb } from "../../../../utils/imgbb";
+import { uploadPdfToStorage } from "../../../../utils/firebase-storage";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import toast, { Toaster } from "react-hot-toast";
@@ -39,13 +39,7 @@ export const CreateBibliograph = () => {
     setLoading(true);
 
     try {
-      let fileUrl: string | null = null;
-
-      if (selectedFile.type === "application/pdf") {
-        fileUrl = await uploadImageToImgbb(selectedFile);
-      } else {
-        throw new Error("Faqat PDF fayl yuklash mumkin");
-      }
+      const fileUrl = await uploadPdfToStorage(selectedFile);
 
       await addDoc(collection(db, "bibliography"), {
         title: data.title,
@@ -71,7 +65,11 @@ export const CreateBibliograph = () => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
 
-    if (file && file.type !== "application/pdf") {
+    if (
+      file &&
+      file.type !== "application/pdf" &&
+      !file.name.toLowerCase().endsWith(".pdf")
+    ) {
       toast.error("Faqat PDF fayl tanlang");
       e.target.value = "";
       return;
@@ -130,7 +128,7 @@ export const CreateBibliograph = () => {
 
         <input
           type="file"
-          accept="application/pdf"
+          accept="application/pdf,.pdf"
           id="img1"
           aria-label="Bibliografiya PDF fayli"
           onChange={handleFileChange}

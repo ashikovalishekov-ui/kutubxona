@@ -2,7 +2,7 @@ import { FC, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "../../../../firebase";
-import { uploadImageToImgbb } from "../../../../utils/imgbb";
+import { uploadPdfToStorage } from "../../../../utils/firebase-storage";
 import toast from "react-hot-toast";
 import { Input } from "@nextui-org/react";
 
@@ -56,7 +56,11 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
 
-    if (file && file.type !== "application/pdf") {
+    if (
+      file &&
+      file.type !== "application/pdf" &&
+      !file.name.toLowerCase().endsWith(".pdf")
+    ) {
       toast.error("Faqat PDF fayl tanlang");
       e.target.value = "";
       return;
@@ -75,8 +79,8 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
     try {
       let fileUrl = typeof id.file === "string" ? id.file : "";
 
-      if (selectedFile && selectedFile.type.startsWith("image/")) {
-        fileUrl = await uploadImageToImgbb(selectedFile);
+      if (selectedFile) {
+        fileUrl = await uploadPdfToStorage(selectedFile);
       }
 
       await updateDoc(doc(db, "bibliography", data.id), {
@@ -153,7 +157,7 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
 
         <input
           type="file"
-          accept="application/pdf"
+          accept="application/pdf,.pdf"
           id="bibliography-pdf"
           aria-label="Yangi bibliografiya PDF fayli"
           onChange={handleFileChange}
