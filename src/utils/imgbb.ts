@@ -82,8 +82,7 @@ export const uploadImageToImgbb = async (file: File): Promise<string> => {
   const apiKey = await getImgbbApiKey();
   const fileToUpload = await compressImageIfNeeded(file);
   const formData = new FormData();
-  formData.append("source", fileToUpload);
-  formData.append("key", apiKey);
+  formData.append("image", fileToUpload);
 
   console.log(
     "[ImgUpload] Uploading file:",
@@ -94,7 +93,7 @@ export const uploadImageToImgbb = async (file: File): Promise<string> => {
   const response = await fetch("/api/imgbb/upload", {
     method: "POST",
     headers: {
-      "X-API-Key": apiKey,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: formData,
   });
@@ -118,7 +117,7 @@ export const uploadImageToImgbb = async (file: File): Promise<string> => {
     );
   }
 
-  const uploadedUrl = result?.image?.url || result?.data?.url;
+  const uploadedUrl = result?.data?.direct_url || result?.data?.url;
   if (!uploadedUrl) {
     throw new Error(result?.error?.message || "Rasm yuklash muvaffaqiyatsiz");
   }
