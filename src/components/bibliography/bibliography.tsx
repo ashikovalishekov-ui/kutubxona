@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@nextui-org/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FaEdit, FaTrash } from "react-icons/fa";
 import { MdPublish } from "react-icons/md";
 import {
@@ -25,6 +25,7 @@ import {
   QueryDocumentSnapshot,
   startAfter,
 } from "firebase/firestore";
+import { useRef } from "react";
 import { db } from "../../firebase";
 import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import toast from "react-hot-toast";
@@ -33,9 +34,12 @@ import { CreateBibliograph, EditBibliograph } from "./components";
 interface IGetAllBooks {
   title: string;
   id: string;
-  file: File | null;
+  file: string | null;
   link: string;
+  image?: string | null;
 }
+
+const PAGE_SIZE = 10;
 
 export const Bibliography = () => {
   const [clickRemove, setClickRemove] = useState<boolean>(false);
@@ -56,22 +60,20 @@ export const Bibliography = () => {
   const [isOpenEdit, setIsOpenEdit] = useState<boolean>(false);
 
   const [allBooks, setAllBooks] = useState<IGetAllBooks[]>([]);
-  const PAGE_SIZE = 10;
-  const [lastDoc, setLastDoc] =
-    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const lastDoc = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
-  const getBooksApi = async (isNextPage = false) => {
+  const getBooksApi = useCallback(async (isNextPage = false) => {
     if (isNextPage) {
       setLoadingMore(true);
     }
     try {
       const q =
-        isNextPage && lastDoc
+        isNextPage && lastDoc.current
           ? query(
               collection(db, "bibliography"),
-              startAfter(lastDoc),
+              startAfter(lastDoc.current),
               limit(PAGE_SIZE),
             )
           : query(collection(db, "bibliography"), limit(PAGE_SIZE));
@@ -81,7 +83,7 @@ export const Bibliography = () => {
         ...doc.data(),
       })) as IGetAllBooks[];
       setAllBooks((prev) => (isNextPage ? [...prev, ...docs] : docs));
-      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+      lastDoc.current = snapshot.docs[snapshot.docs.length - 1] || null;
       setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
       console.error("Firestore Error:", error);
@@ -90,11 +92,11 @@ export const Bibliography = () => {
     } finally {
       setLoadingMore(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     getBooksApi(false);
-  }, []);
+  }, [getBooksApi]);
 
   const observerRef = useInfiniteScroll({
     hasMore,
@@ -164,6 +166,9 @@ export const Bibliography = () => {
         <Table className="w-full">
           <TableHeader className="w-full">
             <TableColumn>
+              <h1>Rasm</h1>
+            </TableColumn>
+            <TableColumn>
               <h1>Ma'lumot nomi</h1>
             </TableColumn>
             <TableColumn>
@@ -176,6 +181,17 @@ export const Bibliography = () => {
           <TableBody className="w-full">
             {allBooks.map((row, index) => (
               <TableRow key={index} className="w-full">
+                <TableCell>
+                  {row.image ? (
+                    <img
+                      src={row.image}
+                      alt={`${row.title} rasmi`}
+                      className="h-12 w-12 rounded object-cover"
+                    />
+                  ) : (
+                    <span>—</span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <h1>{row.title.slice(0, 20)}...</h1>
                 </TableCell>

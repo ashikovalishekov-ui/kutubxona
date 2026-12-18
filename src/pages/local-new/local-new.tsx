@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Footer, Header } from "../../components";
 import {
   collection,
@@ -9,6 +9,7 @@ import {
   QueryDocumentSnapshot,
   startAfter,
 } from "firebase/firestore";
+import { useRef } from "react";
 import { db } from "../../firebase";
 import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import toast from "react-hot-toast";
@@ -16,22 +17,24 @@ import { Image, Spinner } from "@nextui-org/react";
 import { Link } from "react-router-dom";
 
 interface IBibliog {
-  id: number | null;
+  id: string;
   file: string | null;
   link: string | null;
   title: string;
   updateAt: string;
+  image?: string | null;
 }
+
+const PAGE_SIZE = 10;
+
 export const LocalNew = () => {
   const [bibliograp, setBibliograph] = useState<IBibliog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const PAGE_SIZE = 10;
-  const [lastDoc, setLastDoc] =
-    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const lastDoc = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
-  const getBibliograph = async (isNextPage = false) => {
+  const getBibliograph = useCallback(async (isNextPage = false) => {
     if (isNextPage) {
       setLoadingMore(true);
     } else {
@@ -39,10 +42,10 @@ export const LocalNew = () => {
     }
     try {
       const q =
-        isNextPage && lastDoc
+        isNextPage && lastDoc.current
           ? query(
               collection(db, "bibliography"),
-              startAfter(lastDoc),
+              startAfter(lastDoc.current),
               limit(PAGE_SIZE),
             )
           : query(collection(db, "bibliography"), limit(PAGE_SIZE));
@@ -52,7 +55,7 @@ export const LocalNew = () => {
         ...doc.data(),
       })) as unknown as IBibliog[];
       setBibliograph((prev) => (isNextPage ? [...prev, ...docs] : docs));
-      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+      lastDoc.current = snapshot.docs[snapshot.docs.length - 1] || null;
       setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
       console.error("Firestore Error:", error);
@@ -62,10 +65,10 @@ export const LocalNew = () => {
       setLoading(true);
       setLoadingMore(false);
     }
-  };
+  }, []);
   useEffect(() => {
     getBibliograph(false);
-  }, []);
+  }, [getBibliograph]);
 
   const observerRef = useInfiniteScroll({
     hasMore,
@@ -88,10 +91,17 @@ export const LocalNew = () => {
                   key={item.id}
                   className="border-2 border-black mt-5 p-2 max-lg:mb-10 max-lg:mt-10"
                 >
-                  {item.file && (
+                  {item.image && (
+                    <Image
+                      src={item.image}
+                      alt={`${item.title} rasmi`}
+                      className="mb-3 max-h-56 w-auto object-contain"
+                    />
+                  )}
+                  {(item.file || item.link) && (
                     <h1 className="text-primary">
                       <Link
-                        to={`${item.file}`}
+                        to={`${item.file || item.link}`}
                         target="_blank"
                         className="text-primary underline text-[18px] hover:text-black hover:no-underline transition-colors ease-in"
                       >

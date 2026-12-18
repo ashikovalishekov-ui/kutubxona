@@ -2,7 +2,8 @@ import { Input } from "@nextui-org/react";
 import { addDoc, collection } from "firebase/firestore";
 import { db } from "../../../../firebase";
 import { uploadPdfToStorage } from "../../../../utils/firebase-storage";
-import { useState } from "react";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
+import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import toast, { Toaster } from "react-hot-toast";
 
@@ -29,19 +30,27 @@ export const CreateBibliograph = () => {
 
   const [loading, setLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const submissionInProgress = useRef(false);
 
   const onSubmit = async (data: FormData) => {
+    if (submissionInProgress.current) return;
+    submissionInProgress.current = true;
     setLoading(true);
 
     try {
       const fileUrl = selectedFile
         ? await uploadPdfToStorage(selectedFile)
-        : data.link.trim();
+        : "";
+      const imageUrl = selectedImage
+        ? await uploadImageToImgbb(selectedImage)
+        : "";
 
       await addDoc(collection(db, "bibliography"), {
         title: data.title,
         link: data.link.trim(),
         file: fileUrl,
+        image: imageUrl,
         updateAt: new Date().toISOString(),
       });
 
@@ -49,14 +58,28 @@ export const CreateBibliograph = () => {
 
       reset();
       setSelectedFile(null);
+      setSelectedImage(null);
     } catch (error) {
       console.error("Create bibliography error:", error);
       toast.error(
         error instanceof Error ? error.message : "Qo'shishda xatolik yuz berdi",
       );
     } finally {
+      submissionInProgress.current = false;
       setLoading(false);
     }
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const image = e.target.files?.[0] ?? null;
+
+    if (image && !image.type.startsWith("image/")) {
+      toast.error("Faqat rasm faylini tanlang");
+      e.target.value = "";
+      return;
+    }
+
+    setSelectedImage(image);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -146,6 +169,20 @@ export const CreateBibliograph = () => {
 
         {selectedFile && (
           <p className="mt-2 text-sm">Tanlangan fayl: {selectedFile.name}</p>
+        )}
+
+        <label htmlFor="bibliography-image" className="block mt-4">
+          Muqova yoki bibliografiya rasmi (ixtiyoriy)
+        </label>
+        <input
+          type="file"
+          accept="image/*"
+          id="bibliography-image"
+          aria-label="Bibliografiya rasmi"
+          onChange={handleImageChange}
+        />
+        {selectedImage && (
+          <p className="mt-2 text-sm">Tanlangan rasm: {selectedImage.name}</p>
         )}
 
         <button

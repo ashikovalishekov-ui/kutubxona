@@ -3,6 +3,7 @@ import { Controller, useForm } from "react-hook-form";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "../../../../firebase";
 import { uploadPdfToStorage } from "../../../../utils/firebase-storage";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import toast from "react-hot-toast";
 import { Input } from "@nextui-org/react";
 
@@ -18,6 +19,7 @@ interface BibliographyItem {
   title: string;
   file: string | File | null;
   link: string;
+  image?: string | null;
 }
 
 type TForm = {
@@ -42,6 +44,7 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
 
   const [loading, setLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
 
   useEffect(() => {
     reset({
@@ -51,6 +54,7 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
       link: id.link ?? "",
     });
     setSelectedFile(null);
+    setSelectedImage(null);
   }, [id, reset]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -73,6 +77,18 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
     });
   };
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const image = e.target.files?.[0] ?? null;
+
+    if (image && !image.type.startsWith("image/")) {
+      toast.error("Faqat rasm faylini tanlang");
+      e.target.value = "";
+      return;
+    }
+
+    setSelectedImage(image);
+  };
+
   const onSubmit = async (data: FormData) => {
     setLoading(true);
 
@@ -81,14 +97,18 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
 
       if (selectedFile) {
         fileUrl = await uploadPdfToStorage(selectedFile);
-      } else if (data.link.trim() !== id.link) {
-        fileUrl = data.link.trim();
+      } else if (fileUrl === id.link) {
+        fileUrl = "";
       }
+      const imageUrl = selectedImage
+        ? await uploadImageToImgbb(selectedImage)
+        : (id.image ?? "");
 
       await updateDoc(doc(db, "bibliography", data.id), {
         title: data.title,
         link: data.link.trim(),
         file: fileUrl,
+        image: imageUrl,
         updateAt: new Date().toISOString(),
       });
 
@@ -102,6 +122,7 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
       });
 
       setSelectedFile(null);
+      setSelectedImage(null);
     } catch (error) {
       console.error("Update bibliography error:", error);
 
@@ -184,6 +205,26 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
             ? `Yangi fayl: ${selectedFile.name}`
             : `Joriy fayl: ${id.file ? "Yuklangan PDF mavjud" : "Fayl mavjud emas"}`}
         </p>
+
+        <label htmlFor="bibliography-image-edit" className="block mt-4">
+          Yangi muqova yoki bibliografiya rasmi (ixtiyoriy)
+        </label>
+        <input
+          type="file"
+          accept="image/*"
+          id="bibliography-image-edit"
+          aria-label="Yangi bibliografiya rasmi"
+          onChange={handleImageChange}
+        />
+        {selectedImage ? (
+          <p className="mt-2 text-sm">Tanlangan rasm: {selectedImage.name}</p>
+        ) : id.image ? (
+          <img
+            src={id.image}
+            alt="Joriy bibliografiya rasmi"
+            className="mt-2 h-24 w-24 rounded object-cover"
+          />
+        ) : null}
 
         <button
           type="submit"
