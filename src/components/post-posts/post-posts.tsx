@@ -92,6 +92,7 @@ export const PostPosts = () => {
       setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
       console.error("Firestore Error:", error);
+      setHasMore(false);
       toast.error("Postlarni yuklashda xatolik yuz berdi");
     } finally {
       setLoadingMore(false);

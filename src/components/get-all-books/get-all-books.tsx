@@ -77,6 +77,7 @@ export const GetAllBooks: FC<AdsProps> = ({ pagination }) => {
         setHasMore(snapshot.docs.length === PAGE_SIZE);
       } catch (error) {
         console.error("Firestore Error:", error);
+        setHasMore(false);
         toast.error("Kitoblarni yuklashda xatolik yuz berdi");
       } finally {
         setLoading(false);

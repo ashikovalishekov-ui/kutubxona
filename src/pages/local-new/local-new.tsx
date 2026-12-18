@@ -56,6 +56,7 @@ export const LocalNew = () => {
       setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
       console.error("Firestore Error:", error);
+      setHasMore(false);
       toast.error("Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.");
     } finally {
       setLoading(true);

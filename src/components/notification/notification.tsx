@@ -66,6 +66,7 @@ export const Notification = () => {
       setHasMore(snapshot.docs.length === PAGE_SIZE);
     } catch (error) {
       console.error("Firestore Error:", error);
+      setHasMore(false);
       toast.error("Xabarlarni yuklashda xatolik yuz berdi");
     } finally {
       setLoadingMore(false);
