@@ -1,8 +1,8 @@
 import { FC, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { doc, updateDoc } from "firebase/firestore";
-import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
 import { db } from "../../../../firebase";
+import { uploadImageToImgbb } from "../../../../utils/imgbb";
 import toast from "react-hot-toast";
 import { Input } from "@nextui-org/react";
 
@@ -75,16 +75,8 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
     try {
       let fileUrl = typeof id.file === "string" ? id.file : "";
 
-      if (selectedFile) {
-        const storage = getStorage();
-        const filePath = `bibliography/${Date.now()}_${selectedFile.name}`;
-        const storageRef = ref(storage, filePath);
-
-        const uploadResult = await uploadBytes(storageRef, selectedFile, {
-          contentType: "application/pdf",
-        });
-
-        fileUrl = await getDownloadURL(uploadResult.ref);
+      if (selectedFile && selectedFile.type.startsWith("image/")) {
+        fileUrl = await uploadImageToImgbb(selectedFile);
       }
 
       await updateDoc(doc(db, "bibliography", data.id), {
