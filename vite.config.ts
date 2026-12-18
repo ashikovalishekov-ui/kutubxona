@@ -13,7 +13,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api/imgbb/upload": {
-        target: "https://api.imgbb.com/1/upload",
+        target: "https://imgsharehub.com/api/1/upload",
         changeOrigin: true,
         rewrite: () => "",
       },

@@ -21,30 +21,29 @@ export const getImgbbApiKey = async (): Promise<string> => {
 export const uploadImageToImgbb = async (file: File): Promise<string> => {
   const apiKey = await getImgbbApiKey();
   const formData = new FormData();
+  formData.append("source", file);
   formData.append("key", apiKey);
-  formData.append("image", file);
 
-  const response = await fetch(
-    `/api/imgbb/upload?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      body: formData,
+  const response = await fetch("/api/imgbb/upload", {
+    method: "POST",
+    headers: {
+      "X-API-Key": apiKey,
     },
-  );
+    body: formData,
+  });
 
   if (!response.ok) {
     const errBody = await response.json().catch(() => null);
     throw new Error(
-      errBody?.error?.message || `ImgBB yuklashda xatolik: ${response.status}`,
+      errBody?.error?.message || `Rasm yuklashda xatolik: ${response.status}`,
     );
   }
 
   const result = await response.json();
-  if (!result.success || !result.data?.url) {
-    throw new Error(
-      result.error?.message || "ImgBB rasm yuklash muvaffaqiyatsiz",
-    );
+  const uploadedUrl = result.image?.url || result.data?.url;
+  if (!uploadedUrl) {
+    throw new Error(result.error?.message || "Rasm yuklash muvaffaqiyatsiz");
   }
 
-  return result.data.url as string;
+  return uploadedUrl as string;
 };

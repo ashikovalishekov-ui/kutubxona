@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/imgbb/upload",
-      "destination": "https://api.imgbb.com/1/upload"
+      "destination": "https://imgsharehub.com/api/1/upload"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
