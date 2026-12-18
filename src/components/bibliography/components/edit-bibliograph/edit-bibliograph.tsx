@@ -81,11 +81,13 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
 
       if (selectedFile) {
         fileUrl = await uploadPdfToStorage(selectedFile);
+      } else if (data.link.trim() !== id.link) {
+        fileUrl = data.link.trim();
       }
 
       await updateDoc(doc(db, "bibliography", data.id), {
         title: data.title,
-        link: data.link,
+        link: data.link.trim(),
         file: fileUrl,
         updateAt: new Date().toISOString(),
       });
@@ -136,12 +138,25 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
         <Controller
           name="link"
           control={control}
-          rules={{ required: "Bibliografiya linkini yozing" }}
+          rules={{
+            required: "Google Drive yoki PDF havolasini kiriting",
+            validate: (value) => {
+              try {
+                const url = new URL(value);
+                return (
+                  ["http:", "https:"].includes(url.protocol) ||
+                  "Havola http:// yoki https:// bilan boshlanishi kerak"
+                );
+              } catch {
+                return "To‘g‘ri havola kiriting";
+              }
+            },
+          }}
           render={({ field }) => (
             <Input
               {...field}
-              aria-label="Bibliografiya linki"
-              label="Bibliografiya link"
+              aria-label="Google Drive yoki PDF havolasi"
+              label="Google Drive yoki PDF havolasi"
               size="sm"
               isInvalid={Boolean(errors.link)}
               isRequired
@@ -152,7 +167,8 @@ export const EditBibliograph: FC<TForm> = ({ id }) => {
         />
 
         <label htmlFor="bibliography-pdf" className="block mt-3">
-          Bibliografiya PDF faylini tanlang
+          Yangi PDF fayl (ixtiyoriy — havola orqali ochish uchun bo‘sh
+          qoldiring)
         </label>
 
         <input

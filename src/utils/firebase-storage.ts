@@ -24,7 +24,13 @@ export const uploadPdfToStorage = async (file: File): Promise<string> => {
     if (error instanceof FirebaseError) {
       if (error.code === "storage/bucket-not-found") {
         throw new Error(
-          "Firebase Storage bucket topilmadi. Firebase Console’da Storage’ni yoqing va VITE_FIREBASE_STORAGE_BUCKET qiymatini tekshiring.",
+          "Firebase Storage bucket topilmadi. Firebase Console’da Storage’ni ishga tushiring va VITE_FIREBASE_STORAGE_BUCKET qiymatini tekshiring.",
+        );
+      }
+
+      if (error.code === "storage/unknown") {
+        throw new Error(
+          "Firebase Storage PDF yuklashni rad etdi (404). Storage bucket hali yaratilmagan yoki VITE_FIREBASE_STORAGE_BUCKET noto‘g‘ri. Firebase Console’da Storage’ni ishga tushirib, bucket nomini Vercel muhit o‘zgaruvchisiga aynan kiriting.",
         );
       }
 

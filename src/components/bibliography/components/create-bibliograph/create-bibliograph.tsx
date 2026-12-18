@@ -31,19 +31,16 @@ export const CreateBibliograph = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const onSubmit = async (data: FormData) => {
-    if (!selectedFile) {
-      toast.error("PDF faylni tanlang");
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const fileUrl = await uploadPdfToStorage(selectedFile);
+      const fileUrl = selectedFile
+        ? await uploadPdfToStorage(selectedFile)
+        : data.link.trim();
 
       await addDoc(collection(db, "bibliography"), {
         title: data.title,
-        link: data.link,
+        link: data.link.trim(),
         file: fileUrl,
         updateAt: new Date().toISOString(),
       });
@@ -107,12 +104,25 @@ export const CreateBibliograph = () => {
         <Controller
           name="link"
           control={control}
-          rules={{ required: "Bibliografiya linkini yozing" }}
+          rules={{
+            required: "Google Drive yoki PDF havolasini kiriting",
+            validate: (value) => {
+              try {
+                const url = new URL(value);
+                return (
+                  ["http:", "https:"].includes(url.protocol) ||
+                  "Havola http:// yoki https:// bilan boshlanishi kerak"
+                );
+              } catch {
+                return "To‘g‘ri havola kiriting";
+              }
+            },
+          }}
           render={({ field }) => (
             <Input
               {...field}
-              aria-label="Bibliografiya linki"
-              label="Bibliografiya link"
+              aria-label="Google Drive yoki PDF havolasi"
+              label="Google Drive yoki PDF havolasi"
               size="sm"
               isInvalid={Boolean(errors.link)}
               isRequired
@@ -123,7 +133,7 @@ export const CreateBibliograph = () => {
         />
 
         <label htmlFor="img1" className="block mt-3">
-          Bibliografiya PDF faylini kiriting
+          PDF fayl (ixtiyoriy — havola orqali ochish uchun bo‘sh qoldiring)
         </label>
 
         <input
