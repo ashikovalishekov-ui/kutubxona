@@ -1,4 +1,4 @@
-import { FC, useEffect, useState } from "react";
+import { FC, useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { db } from "../../../../firebase";
@@ -12,8 +12,8 @@ type TGetId = {
 };
 
 interface FormData {
-  book_img: File[] | string[];
-  author_img: File | null;
+  book_img: (File | string)[];
+  author_img: File | string | null;
   title_uz: string;
   text_uz: string;
   author: string;
@@ -28,15 +28,24 @@ export const EditBook: FC<TGetId> = ({ id }) => {
     register,
     setValue,
     formState: { errors },
-  } = useForm<FormData>();
+  } = useForm<FormData>({
+    defaultValues: {
+      book_img: [],
+      author_img: null,
+      title_uz: "",
+      text_uz: "",
+      author: "",
+      publisher: "",
+    },
+  });
 
   const [loading, setLoading] = useState<boolean>(false);
-  const [selectedImages, setSelectedImages] = useState<File[]>([]);
+  const [selectedImages, setSelectedImages] = useState<(File | string)[]>([]);
   const onSubmit = async (data: FormData) => {
     setLoading(true);
     try {
       const uploadedBookImgs = await Promise.all(
-        (selectedImages as unknown as (File | string)[]).map((item) =>
+        selectedImages.map((item) =>
           item instanceof File
             ? uploadImageToImgbb(item)
             : Promise.resolve(item),
@@ -76,28 +85,31 @@ export const EditBook: FC<TGetId> = ({ id }) => {
     }
   };
 
-  const editBooks = async (id: string) => {
-    try {
-      const docSnap = await getDoc(doc(db, "books", id));
-      if (docSnap.exists()) {
-        const bookData = docSnap.data();
-        setSelectedImages(bookData.book_img || []);
-        setValue("author", bookData.author || "");
-        setValue("author_img", bookData.author_img || null);
-        setValue("book_img", bookData.book_img || []);
-        setValue("publisher", bookData.publisher || "");
-        setValue("text_uz", bookData.text_uz || "");
-        setValue("title_uz", bookData.title_uz || "");
+  const editBooks = useCallback(
+    async (id: string) => {
+      try {
+        const docSnap = await getDoc(doc(db, "books", id));
+        if (docSnap.exists()) {
+          const bookData = docSnap.data();
+          setSelectedImages(bookData.book_img || []);
+          setValue("author", bookData.author || "");
+          setValue("author_img", bookData.author_img || null);
+          setValue("book_img", bookData.book_img || []);
+          setValue("publisher", bookData.publisher || "");
+          setValue("text_uz", bookData.text_uz || "");
+          setValue("title_uz", bookData.title_uz || "");
+        }
+      } catch (error) {
+        console.error("Get book error:", error);
+        toast.error("Kitob ma'lumotlarini olishda xatolik");
       }
-    } catch (error) {
-      console.error("Get book error:", error);
-      toast.error("Kitob ma'lumotlarini olishda xatolik");
-    }
-  };
+    },
+    [setValue],
+  );
 
   useEffect(() => {
     editBooks(id);
-  }, [id]);
+  }, [editBooks, id]);
 
   const handleFileChange1 = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -133,7 +145,7 @@ export const EditBook: FC<TGetId> = ({ id }) => {
             render={({ field }) => (
               <Input
                 {...field}
-                value={field.value}
+                value={field.value ?? ""}
                 label={"Kitobning nomi"}
                 size="sm"
                 isInvalid={Boolean(errors.title_uz?.message)}
@@ -153,7 +165,7 @@ export const EditBook: FC<TGetId> = ({ id }) => {
                 size="sm"
                 isInvalid={Boolean(errors.text_uz?.message)}
                 isRequired
-                value={field.value}
+                value={field.value ?? ""}
                 className="mt-6"
                 errorMessage={errors.text_uz?.message as string}
               />
@@ -168,7 +180,7 @@ export const EditBook: FC<TGetId> = ({ id }) => {
                 {...field}
                 label={"Kitob muallifi"}
                 size="sm"
-                value={field.value}
+                value={field.value ?? ""}
                 isInvalid={Boolean(errors.author?.message)}
                 isRequired
                 className="mt-6"
@@ -186,13 +198,20 @@ export const EditBook: FC<TGetId> = ({ id }) => {
             onChange={handleFileChange1}
           />
           {selectedImages?.map((item, index) => (
-            <div className="flex items-center gap-8 my-2">
+            <div
+              key={`${typeof item === "string" ? item : item.name}-${index}`}
+              className="flex items-center gap-8 my-2"
+            >
               <Image
-                key={index}
                 src={`${getImageSrc(item)}`}
+                alt={`Kitob rasmi ${index + 1}`}
                 className="w-[200px] h-[150px] object-cover"
               />
-              <Button color="danger" onClick={() => handleRemoveImage(index)}>
+              <Button
+                color="danger"
+                onPress={() => handleRemoveImage(index)}
+                aria-label={`Kitob rasmini o'chirish ${index + 1}`}
+              >
                 <FaTrash />
               </Button>
             </div>
